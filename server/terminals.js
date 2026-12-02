@@ -11,6 +11,14 @@ import './pty-quiet.js'
 /** 다시 붙을 때 보내 줄 최근 출력 크기 */
 const REPLAY_CHARS = 400_000
 
+/** 다시 붙을 때 보낼 최근 출력. 앞을 버린 적이 있으면 색 코드 중간에서 시작하지 않게 첫 줄바꿈 뒤부터 */
+function replayText(item) {
+  const text = item.chunks.join('')
+  if (!item.trimmed) return text
+  const nl = text.indexOf('\n')
+  return nl >= 0 ? text.slice(nl + 1) : text
+}
+
 export class Terminals {
   /** @param {{ getConfig: () => any, onChange: () => void }} deps */
   constructor({ getConfig, onChange }) {
@@ -59,13 +67,21 @@ export class Terminals {
       createdAt: Date.now(),
       exited: false,
       exitCode: null,
-      buffer: '',
+      // 최근 출력: 조각을 쌓아 두고 넘치면 앞에서 버린다 (조각마다 긴 문자열을 새로 만들지 않게)
+      chunks: [],
+      size: 0,
+      trimmed: false,
       proc,
     }
     this.items.set(id, item)
 
     proc.onData(data => {
-      item.buffer = (item.buffer + data).slice(-REPLAY_CHARS)
+      item.chunks.push(data)
+      item.size += data.length
+      while (item.size > REPLAY_CHARS && item.chunks.length > 1) {
+        item.size -= item.chunks.shift().length
+        item.trimmed = true
+      }
       for (const fn of this.listeners.get(id) ?? []) fn({ t: 'out', id, data })
     })
     proc.onExit(({ exitCode }) => {
@@ -79,7 +95,7 @@ export class Terminals {
   }
 
   public(item) {
-    const { proc, buffer, ...rest } = item
+    const { proc, chunks, size, trimmed, ...rest } = item
     return rest
   }
 
@@ -91,7 +107,7 @@ export class Terminals {
   attach(id, send) {
     const item = this.items.get(id)
     if (!item) return null
-    send({ t: 'replay', id, data: item.buffer, exited: item.exited, code: item.exitCode })
+    send({ t: 'replay', id, data: replayText(item), exited: item.exited, code: item.exitCode })
     if (!this.listeners.has(id)) this.listeners.set(id, new Set())
     this.listeners.get(id).add(send)
     return () => this.listeners.get(id)?.delete(send)

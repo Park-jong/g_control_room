@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -17,7 +18,8 @@ before(async () => {
   ;({ summarize } = await import('../server/projects.js'))
 })
 
-after(() => rmSync(root, { recursive: true, force: true }))
+// 요약이 뒤에서 git 을 부르므로 Windows 에서는 그 git 이 끝날 때까지 폴더가 잠겨 있다. 비동기로 잠깐씩 다시 지운다 (동기로 기다리면 git 이 끝나지 못함)
+after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }))
 
 test('목록 요약: 현재 단계는 번호순, 결정 대기는 체크되지 않은 것만 센다', () => {
   const game = join(root, 'game')

@@ -38,11 +38,9 @@ const ICONS = {
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   minus: '<path d="M5 12h14"/>',
-  tasks: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
   shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
   commit: '<circle cx="12" cy="12" r="3"/><line x1="3" x2="9" y1="12" y2="12"/><line x1="15" x2="21" y1="12" y2="12"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
-  flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
   send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
   next: '<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="m12 16 4-4-4-4"/>',
   bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
@@ -355,7 +353,7 @@ async function fetchRemote(btn) {
 }
 
 function gitCard(g, id) {
-  if (!g) return h('div', { class: 'card' }, h('h3', {}, h('span', { class: 'h3-main' }, icon('branch'), 'Git')), h('p', { class: 'empty' }, 'Git 저장소가 아닙니다'))
+  if (!g) return h('div', { class: 'card' }, h('h3', {}, h('span', { class: 'h3-main' }, icon('branch'), 'Git')), h('p', { class: 'empty' }, g === null ? 'Git 저장소가 아닙니다' : 'Git 상태를 읽는 중…'))
   const clean = !g.changedFiles && !g.ahead && !g.behind && g.upstream
   const parts = [g.staged && `스테이징 ${g.staged}`, g.unstaged && `수정 ${g.unstaged}`, g.untracked && `새 파일 ${g.untracked}`, g.conflicts && `충돌 ${g.conflicts}`].filter(Boolean)
   const row = (iconName, label, value, note) => h('div', { class: 'git-row' }, icon(iconName), h('span', { class: 'git-label' }, label), h('strong', {}, value), note && h('span', { class: 'faint' }, note))
@@ -714,7 +712,7 @@ function moreList(items, key, { limit = 3, empty = '없음' } = {}) {
   const hidden = items.length - limit
   return [
     h('ul', { class: `rec-list${open ? '' : ' clamped'}` }, shown.map(t => h('li', { title: open ? false : String(t) }, h('span', { class: 'rec-text' }, richText(t))))),
-    (hidden > 0 || (!open && items.some(t => String(t).length > 90))) &&
+    (hidden > 0 || open || items.some(t => String(t).length > 90)) &&
       h('button', { class: 'more', type: 'button', 'aria-expanded': String(open), onclick: () => toggleOpen(key) }, icon(open ? 'up' : 'down'), open ? '접기' : hidden > 0 ? `${hidden}개 더 보기` : '전체 보기'),
   ]
 }
@@ -979,7 +977,7 @@ function teamTodo(t, id) {
 
 function issues(d) {
   if (!d.issues.length) return h('p', { class: 'empty' }, '검증 문제 기록이 없습니다. dev-cycle 의 QA 단계에서 문제가 나오면 docs/verification-issues.md 에 쌓입니다.')
-  const lv = { critical: ['🚨', '반드시 지킬 규칙'], warning: ['⚠️', '주의'], note: ['', '기록'] }
+  const LEVEL = { critical: '반드시 지킬 규칙', warning: '주의', note: '기록' }
   return h(
     'div',
     {},
@@ -990,7 +988,7 @@ function issues(d) {
         h(
           'summary',
           {},
-          h('span', { class: 'issue-title' }, h('span', { class: 'issue-id', title: lv[i.level]?.[1] }, i.id), h('span', { class: 'issue-name' }, i.title), h('span', { class: 'issue-count', title: `${i.count}번 나옴` }, `${i.count}회`)),
+          h('span', { class: 'issue-title' }, h('span', { class: 'issue-id', title: LEVEL[i.level] }, i.id), h('span', { class: 'issue-name' }, i.title), h('span', { class: 'issue-count', title: `${i.count}번 나옴` }, `${i.count}회`)),
           i.rule && h('span', { class: 'issue-rule', title: '예방 규칙' }, icon('shield'), h('span', {}, richText(i.rule))),
         ),
         h(

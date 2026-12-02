@@ -254,7 +254,8 @@ setInterval(() => {
   const changed = []
   for (const p of list) {
     const sig = signature(p)
-    if (lastSig.has(p.id) && lastSig.get(p.id) !== sig) changed.push(p.id)
+    // 처음 보는 게임도 알린다: Git 상태는 뒤에서 읽혀 첫 화면을 그린 뒤에야 채워질 수 있다
+    if (lastSig.get(p.id) !== sig) changed.push(p.id)
     lastSig.set(p.id, sig)
   }
   if (changed.length) broadcast({ t: 'changed', ids: changed })

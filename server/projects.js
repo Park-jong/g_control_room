@@ -149,10 +149,15 @@ function countRunning(sessions, live) {
   return n
 }
 
-/** 목록 화면용 요약 */
+/** 목록 화면용 요약. 인자는 하나만 받는다 (projects.map(summarize) 처럼 불러도 안전하게) */
 export function summarize(project) {
   if (project.missing) return { ...project, name: basename(project.path), error: '폴더를 찾을 수 없습니다' }
-  const { todo, pipeline, issues, requests, sessions, live } = collect(project)
+  return summaryOf(project, collect(project))
+}
+
+/** 이미 읽은 기록으로 요약을 만든다. 상세 화면이 같은 파일을 두 번 읽지 않게 따로 둔다 */
+function summaryOf(project, data) {
+  const { todo, pipeline, issues, requests, sessions, live } = data
   const done = pipeline.filter(p => p.status === 'done' || p.status === 'skipped').length
   const open = requests.filter(isOpenReq)
   const cur = currentStep(pipeline)
@@ -179,9 +184,10 @@ export function summarize(project) {
 
 /** 상세 화면용 */
 export function detail(project) {
-  const summary = summarize(project)
-  if (project.missing) return summary
-  const { todo, issues, requests, sessions, live } = collect(project)
+  if (project.missing) return summarize(project)
+  const data = collect(project)
+  const summary = summaryOf(project, data)
+  const { todo, issues, requests, sessions, live } = data
   const teams = TEAMS.map(t => {
     const dir = join(project.path, '.dev-team', 'teams', t.key)
     const roadmap = parseTeamRoadmap(read(join(dir, 'roadmap.md')) ?? '')
