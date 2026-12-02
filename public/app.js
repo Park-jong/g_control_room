@@ -69,8 +69,6 @@ function icon(name) {
 /** 아이콘만 있는 버튼. title 이 툴팁이자 읽기 이름 */
 const iconBtn = (name, title, onclick, cls = 'ghost') => h('button', { class: `btn small icon-btn ${cls}`, type: 'button', title, 'aria-label': title, onclick }, icon(name))
 
-const STATUS_ICON = { done: 'check', doing: 'play', skipped: 'minus' }
-
 const STATUS_TEXT = { done: '완료', doing: '진행 중', todo: '대기', skipped: '건너뜀', running: '진행 중', waiting: '대기', failed: '실패', stale: '응답 없음' }
 const REQ_STATUS = { open: '접수', accepted: '수락', in_progress: '처리 중', done: '완료', rejected: '반려' }
 const TEAM_NAME = { design: '기획 팀', tech: '개발 팀', content: '콘텐츠 팀', qa: 'QA 팀', user: '사용자' }
@@ -489,7 +487,8 @@ function renderList() {
         h(
           'button',
           {
-            class: 'game',
+            // 왼쪽 띠: 내가 정할 것이 있으면 호박색, 에이전트가 일하는 중이면 청록
+            class: `game${needsMe(p) ? ' needs-me' : p.runningAgents > 0 ? ' working' : ''}`,
             type: 'button',
             'aria-current': String(p.id === state.selectedId),
             title: '끌어서 순서 바꾸기 (Alt+↑/↓)',
@@ -506,29 +505,82 @@ function renderList() {
             h('span', { class: 'game-name' }, p.name),
             h('span', { class: 'faint game-when', title: [p.version && `v${p.version}`, p.lastActivity && `마지막 활동 ${new Date(p.lastActivity).toLocaleString()}`].filter(Boolean).join('\n') }, rel(p.lastActivity) || (p.version && `v${p.version}`)),
           ),
-          h(
-            'div',
-            { class: 'game-sub' },
-            h('span', { class: 'game-cur', title: p.hasTodo ? `현재 단계: ${p.current}` : '' }, p.error ?? (p.hasTodo ? [icon('flag'), p.current] : 'TODO.md 없음')),
-            h(
-              'span',
-              { class: 'badges' },
-              p.decisions > 0 && h('span', { class: 'badge ask', title: `내가 정해야 할 결정 대기 ${p.decisions}개` }, icon('ask'), p.decisions),
-              p.runningAgents > 0 && h('span', { class: 'badge live', title: `진행 중 에이전트 ${p.runningAgents}명` }, icon('bot'), p.runningAgents),
-              !p.runningAgents && p.activeSessions > 0 && h('span', { class: 'badge live', title: '최근 2분 안에 Claude 세션이 움직임' }, icon('terminal')),
-              p.p0 > 0 && h('span', { class: 'badge danger', title: `P0 요청 ${p.p0}건 (현재 단계를 막는 문제)` }, icon('alert'), p.p0),
-              p.openRequests > 0 && h('span', { class: 'badge', title: `열린 타 팀 요청 ${p.openRequests}건` }, icon('inbox'), p.openRequests),
-              p.issues?.critical > 0 && h('span', { class: 'badge warn', title: `반드시 지킬 재발 방지 규칙 ${p.issues.critical}개` }, '🚨', p.issues.critical),
-            ),
-          ),
+          h('div', { class: 'game-sub', title: p.hasTodo ? `현재 단계: ${p.current}` : '' }, p.error ?? (p.hasTodo ? p.current : 'TODO.md 없음')),
           !p.error && h('div', { class: 'mini-steps', 'aria-label': `개발 흐름 ${p.pipelineDone}/${p.pipeline.length} 단계 완료` }, p.pipeline.map(s => h('span', { dataset: { s: s.status }, title: `${s.step ?? ''}. ${s.label} — ${STATUS_TEXT[s.status]}` }))),
-          gitBadges(p.git).length > 0 && h('div', { class: 'badges git-badges' }, gitBadges(p.git)),
+          gameBadges(p),
         ),
       ),
     ),
   )
   if (focusedId) list.querySelector(`li[data-id="${focusedId}"] .game`)?.focus()
   $('#game-count').textContent = state.projects.length ? `${state.projects.length}개` : ''
+  renderSummary()
+}
+
+/** 사용자가 직접 할 일이 있는 게임: 결정 대기나 P0 요청 */
+const needsMe = p => p.decisions > 0 || p.p0 > 0
+
+/** 목록 카드 아래 한 줄: 왼쪽은 상황(내 차례·일하는 중·요청·규칙), 오른쪽은 Git */
+function gameBadges(p) {
+  if (p.error) return null
+  const left = [
+    p.decisions > 0 && h('span', { class: 'badge ask', title: `내가 정해야 할 결정 대기 ${p.decisions}개` }, icon('ask'), p.decisions),
+    p.p0 > 0 && h('span', { class: 'badge danger', title: `P0 요청 ${p.p0}건 (현재 단계를 막는 문제)` }, icon('alert'), p.p0),
+    p.runningAgents > 0 && h('span', { class: 'badge live', title: `진행 중 에이전트 ${p.runningAgents}명` }, icon('bot'), p.runningAgents),
+    !p.runningAgents && p.activeSessions > 0 && h('span', { class: 'badge live', title: '최근 2분 안에 Claude 세션이 움직임' }, icon('terminal')),
+    p.openRequests > 0 && h('span', { class: 'badge', title: `열린 타 팀 요청 ${p.openRequests}건` }, icon('inbox'), p.openRequests),
+    p.issues?.critical > 0 && h('span', { class: 'badge', title: `반드시 지킬 재발 방지 규칙 ${p.issues.critical}개` }, icon('shield'), p.issues.critical),
+  ].filter(Boolean)
+  const right = gitBadges(p.git)
+  if (!left.length && !right.length) return null
+  return h('div', { class: 'game-badges' }, left, right.length > 0 && h('span', { class: 'badges git-group' }, right))
+}
+
+/** 다음 게임으로: 지금 게임이 목록에 있으면 그다음, 없으면 첫 번째 */
+function cycleTo(list, tab) {
+  if (!list.length) return
+  const i = list.findIndex(p => p.id === state.selectedId)
+  const next = list[(i + 1) % list.length]
+  if (tab && state.tab !== tab) {
+    state.tab = tab
+    localSet('tab', tab)
+    history.replaceState(null, '', `#${tab}`)
+  }
+  if (next.id !== state.selectedId) select(next.id)
+  else renderDetail()
+}
+
+/** 상단 막대: 모든 게임을 합친 "내 차례"와 "일하는 중". 누르면 해당 게임을 차례로 연다 */
+function renderSummary() {
+  const el = $('#summary')
+  if (!state.loaded || !state.projects.length) return el.replaceChildren()
+  const mine = state.projects.filter(needsMe)
+  const turn = mine.reduce((n, p) => n + p.decisions + p.p0, 0)
+  const working = state.projects.filter(p => p.runningAgents > 0)
+  const agents = working.reduce((n, p) => n + p.runningAgents, 0)
+  const names = (list, f) => list.map(p => `${p.name}: ${f(p)}`).join('\n')
+  // replaceChildren 은 false 도 글자로 넣으므로 h() 로 감싸 거른다
+  el.replaceChildren(
+    ...h('span', {},
+    turn > 0 &&
+      h(
+        'button',
+        { class: 'sum turn', type: 'button', title: `${names(mine, p => [p.decisions && `결정 ${p.decisions}`, p.p0 && `P0 ${p.p0}`].filter(Boolean).join(', '))}\n눌러서 다음 게임 보기`, onclick: () => cycleTo(mine, 'overview') },
+        icon('ask'),
+        '내 차례',
+        h('strong', {}, turn),
+      ),
+    agents > 0 &&
+      h(
+        'button',
+        { class: 'sum live', type: 'button', title: `${names(working, p => `에이전트 ${p.runningAgents}명`)}\n눌러서 다음 게임 보기`, onclick: () => cycleTo(working, 'sessions') },
+        h('span', { class: 'pulse', 'aria-hidden': 'true' }),
+        '일하는 중',
+        h('strong', {}, `${agents}명`),
+      ),
+    !turn && !agents && h('span', { class: 'sum quiet' }, icon('check'), '기다리는 일 없음'),
+    ).childNodes,
+  )
 }
 
 // ───────────── 상세 ─────────────
@@ -600,6 +652,7 @@ function renderDetail() {
         d.todo?.deploy && /^https?:\/\//.test(d.todo.deploy.split(' ')[0]) && h('a', { class: 'btn small ghost', href: d.todo.deploy.split(' ')[0], target: '_blank', rel: 'noreferrer', title: d.todo.deploy.split(' ')[0] }, icon('external'), '배포'),
       ),
     ),
+    stageRoute(d),
     h(
       'div',
       { class: 'tabs', role: 'tablist' },
@@ -631,71 +684,95 @@ function renderDetail() {
 
 const listOrEmpty = (items, empty = '없음') => (items.length ? h('ul', {}, items.map(t => h('li', {}, t))) : h('p', { class: 'empty' }, empty))
 
+/**
+ * 진행 노선: 8단계를 정거장으로 잇는다. 지나온 구간은 실선, 남은 구간은 점선, 지금 단계는 크게.
+ * 개발 단계(6)에 있으면 작업 목록 진행도를 함께 보여 준다.
+ */
+function stageRoute(d) {
+  const cur = d.pipeline.find(s => s.status === 'doing') ?? d.pipeline.find(s => s.status === 'todo')
+  const showTasks = cur && cur.step === 6 && d.tasks.total > 0
+  return h(
+    'ol',
+    { class: 'route', 'aria-label': `개발 흐름: ${d.pipeline.length}단계 중 ${d.pipelineDone}단계 완료` },
+    d.pipeline.map(s => {
+      const isCur = s === cur
+      return h(
+        'li',
+        {
+          class: `station${isCur ? ' current' : ''}`,
+          dataset: { s: s.status },
+          'aria-current': isCur ? 'step' : false,
+          title: [`${s.step ? `${s.step}단계 ` : ''}${s.label}: ${STATUS_TEXT[s.status]}`, s.note].filter(Boolean).join('\n'),
+        },
+        h('span', { class: 'mark' }, s.status === 'done' ? icon('check') : s.status === 'skipped' ? icon('minus') : (s.step ?? '')),
+        h('span', { class: 'station-label' }, s.label),
+        isCur && h('span', { class: 'station-note' }, s.status === 'doing' ? (showTasks ? `작업 ${d.tasks.done}/${d.tasks.total}` : '진행 중') : '다음 차례'),
+      )
+    }),
+  )
+}
+
+/** 개요 맨 위: 사용자가 직접 정하거나 풀어야 할 것 (결정 대기, P0 요청) */
+function turnBand(d, reqP0) {
+  const pending = (d.todo?.pending ?? []).filter(p => p.status !== 'done')
+  if (!pending.length && !reqP0.length) return null
+  return h(
+    'section',
+    { class: 'turn-band', 'aria-label': '내 차례' },
+    h('h2', {}, '내 차례', h('span', { class: 'turn-count' }, pending.length + reqP0.length)),
+    h(
+      'ul',
+      {},
+      pending.map(p => h('li', {}, h('span', { class: 'turn-kind', title: '결정 대기: TODO.md 에서 체크하면 사라집니다' }, icon('ask'), '결정'), h('span', {}, p.text))),
+      reqP0.map(r => h('li', { class: 'p0' }, h('span', { class: 'turn-kind', title: '현재 단계를 막는 P0 요청' }, icon('alert'), 'P0'), h('span', {}, r.title, h('span', { class: 'faint' }, ` ${r.id}, ${route(r)}`)))),
+    ),
+  )
+}
+
+/** 지금 일하는 에이전트 한 줄 요약. 누르면 세션·에이전트 탭 */
+function liveBand(d) {
+  const running = d.live
+    .filter(l => l.active)
+    .flatMap(l => Object.entries(l.roles ?? {}).filter(([, s]) => s.status === 'running').map(([r, s]) => ({ name: l.labels?.[r] ?? ROLE_LABEL[r] ?? r, task: s.task })))
+  if (!running.length && !d.runningAgents) return null
+  const task = d.live.find(l => l.active && l.task)?.task
+  return h(
+    'button',
+    {
+      class: 'live-band',
+      type: 'button',
+      title: '눌러서 세션·에이전트 보기',
+      onclick: () => {
+        state.tab = 'sessions'
+        localSet('tab', 'sessions')
+        history.replaceState(null, '', '#sessions')
+        renderDetail()
+      },
+    },
+    h('span', { class: 'pulse', 'aria-hidden': 'true' }),
+    h('strong', {}, `일하는 중 ${d.runningAgents || running.length}명`),
+    task && h('span', { class: 'live-task' }, task),
+    h('span', { class: 'live-who' }, running.map(r => (r.task ? `${r.name}: ${r.task}` : r.name)).join(', ')),
+  )
+}
+
 function overview(d) {
   const t = d.todo
   const reqP0 = d.requests.filter(r => r.priority === 'P0' && ['open', 'accepted', 'in_progress'].includes(r.status))
   return h(
     'div',
-    {},
-    h(
-      'div',
-      { class: 'pipeline', 'aria-label': '개발 흐름' },
-      d.pipeline.map(s =>
-        h(
-          'div',
-          { class: 'step', dataset: { s: s.status }, title: [`${s.step ? `${s.step}단계 ` : ''}${s.label} — ${STATUS_TEXT[s.status]}`, s.note].filter(Boolean).join('\n') },
-          h('div', { class: 'step-top' }, h('span', { class: 'step-num' }, s.step ?? ''), STATUS_ICON[s.status] && h('span', { class: 'step-icon' }, icon(STATUS_ICON[s.status]))),
-          h('div', { class: 'step-label' }, s.label),
-        ),
-      ),
-    ),
-    !d.hasTodo && h('p', { class: 'muted' }, 'TODO.md 가 없습니다. 터미널에서 /gamestudio:next 로 시작하면 진행 단계가 기록됩니다.'),
-    h(
-      'div',
-      { class: 'stats' },
-      stat('tasks', '작업', d.tasks.total ? `${d.tasks.done} / ${d.tasks.total}` : '–', d.tasks.doing ? `진행 중 ${d.tasks.doing}` : '', d.tasks.total ? d.tasks.done / d.tasks.total : null),
-      stat('inbox', '열린 요청', String(d.openRequests), d.p0 ? `P0 ${d.p0}` : ''),
-      stat('shield', '검증 기록', String(d.issues.length), d.issues.filter(i => i.level === 'critical').length ? `🚨 ${d.issues.filter(i => i.level === 'critical').length}` : ''),
-      stat('bot', '에이전트', String(d.runningAgents), d.activeSessions ? `활동 세션 ${d.activeSessions}` : ''),
-      d.git && gitStat(d.git),
-    ),
+    { class: 'overview' },
+    !d.hasTodo && h('p', { class: 'hint-line' }, icon('next'), 'TODO.md 가 없습니다. 터미널에서 /gamestudio:next 로 시작하면 진행 단계가 기록됩니다.'),
+    turnBand(d, reqP0),
+    liveBand(d),
     h(
       'div',
       { class: 'grid-2' },
       h('div', { class: 'card' }, h('h3', {}, '현재 상태', t?.stateDate && h('span', { class: 'faint' }, t.stateDate)), listOrEmpty(t?.state ?? [])),
       h('div', { class: 'card' }, h('h3', {}, '다음 할 일'), listOrEmpty(t?.next ?? [])),
-      h(
-        'div',
-        { class: `card${d.decisions ? ' attention' : ''}` },
-        h('h3', {}, h('span', { class: 'h3-main' }, d.decisions > 0 && icon('ask'), '결정 대기'), d.decisions > 0 && h('span', { class: 'faint' }, '내가 정할 것')),
-        listOrEmpty((t?.pending ?? []).filter(p => p.status !== 'done').map(p => p.text), '사용자가 정할 것이 없습니다'),
-      ),
       gitCard(d.git, d.id),
-      reqP0.length > 0 && h('div', { class: 'card' }, h('h3', { title: '현재 단계를 막는 문제' }, 'P0 요청'), listOrEmpty(reqP0.map(r => `${r.id} ${route(r)} · ${r.title}`))),
       h('div', { class: 'card' }, h('h3', {}, '최근 결정 기록'), listOrEmpty((t?.decisions ?? []).slice(-5).reverse())),
     ),
-  )
-}
-
-/** 통계 줄의 Git 칸: 커밋 안 된 파일 수와 push 상태. 누르면 아래 Git 카드로 내려간다 */
-function gitStat(g) {
-  const note = !g.upstream ? '원격 브랜치 없음' : g.ahead ? `push 안 된 커밋 ${g.ahead}` : g.behind ? `받을 커밋 ${g.behind}` : g.changedFiles ? 'push 할 커밋 없음' : '모두 커밋·push됨'
-  const el = stat('branch', '커밋 안 된 파일', String(g.changedFiles), note)
-  el.classList.add('clickable')
-  if (g.changedFiles || g.ahead || !g.upstream) el.classList.add('attention')
-  el.title = '눌러서 Git 상세 보기'
-  el.addEventListener('click', () => document.querySelector('.git-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
-  return el
-}
-
-function stat(iconName, label, value, note, ratio = null) {
-  return h(
-    'div',
-    { class: 'stat' },
-    h('div', { class: 'stat-label' }, icon(iconName), label),
-    h('div', { class: 'stat-value' }, value),
-    note && h('div', { class: 'stat-note' }, note),
-    ratio !== null && h('div', { class: 'bar' }, h('span', { style: `width:${Math.round(ratio * 100)}%` })),
   )
 }
 
@@ -941,12 +1018,13 @@ function sessions(d) {
 
 const views = new Map() // 터미널 id → { term, fit, el, attached }
 const TERM_THEME = {
-  background: '#0b0e13',
-  foreground: '#d8dce6',
-  cursor: '#7c8aff',
-  selectionBackground: '#3a4a8a88',
-  black: '#1c212b',
-  brightBlack: '#5d667a',
+  background: '#101318',
+  foreground: '#dfe2e8',
+  cursor: '#f0a63a',
+  cursorAccent: '#101318',
+  selectionBackground: '#f0a63a40',
+  black: '#1b1f26',
+  brightBlack: '#6f7786',
 }
 
 function ensureView(item) {
@@ -1137,7 +1215,7 @@ function renderTermTabs() {
   // 열린 터미널이 없으면 탭 줄만 남기고 아래 칸을 줄여 상세 화면에 자리를 준다
   const empty = !state.terminals.length
   $('#term-panel').classList.toggle('empty', empty)
-  if (empty) tabs.append(h('span', { class: 'term-hint', title: '브라우저를 새로 고쳐도 터미널은 계속 실행됩니다' }, icon('terminal'), state.selectedId ? '열린 터미널 없음' : '게임을 먼저 등록하세요'))
+  if (empty) tabs.append(h('span', { class: 'term-hint', title: '브라우저를 새로 고쳐도 터미널은 계속 실행됩니다' }, icon('terminal'), state.selectedId ? '터미널 없음: 위의 Claude 버튼이나 오른쪽 + 로 엽니다' : '게임을 먼저 등록하세요'))
   requestAnimationFrame(fitActive)
 }
 
