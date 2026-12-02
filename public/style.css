@@ -1564,3 +1564,232 @@ tr.closed td {
 .term-tabs {
   flex: 1 1 120px;
 }
+
+/* ───────── 긴 기록 줄이기: 처음엔 짧게, 원하면 펼치기 ───────── */
+.rec-list {
+  margin: 0;
+  padding-left: 18px;
+}
+.rec-list li {
+  margin: 4px 0;
+  line-height: 1.55;
+}
+.rec-list li::marker {
+  color: var(--faint);
+}
+/* 접힌 목록에서는 한 항목을 두 줄까지만 */
+.rec-list.clamped .rec-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.rec-list code,
+.team-goal code,
+.todo-text code,
+.issue code {
+  font-size: 0.88em;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--raised);
+  color: var(--muted);
+}
+.when {
+  margin-right: 6px;
+  font-size: 12px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.more:hover {
+  color: var(--text);
+}
+.more .icon {
+  width: 13px;
+  height: 13px;
+}
+
+/* 팀 카드 */
+.team-goal {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sub-head {
+  margin: 14px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--faint);
+}
+.todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.todo-list li {
+  display: grid;
+  grid-template-columns: minmax(22px, max-content) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 0;
+  font-size: 13px;
+}
+.todo-list .prio {
+  white-space: nowrap;
+}
+.todo-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.todo-status {
+  font-size: 12px;
+  color: var(--faint);
+  white-space: nowrap;
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.log-list > li {
+  border-top: 1px solid var(--border);
+}
+.log-list summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+}
+.log-list summary::-webkit-details-marker {
+  display: none;
+}
+.log-list summary::before {
+  content: '';
+  flex: 0 0 auto;
+  align-self: center;
+  width: 0;
+  height: 0;
+  border-left: 5px solid var(--faint);
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform 0.15s;
+}
+.log-list details[open] summary::before {
+  transform: rotate(90deg);
+}
+.log-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-list details[open] .log-title {
+  white-space: normal;
+  font-weight: 600;
+}
+.log-list .when {
+  margin: 0;
+  white-space: nowrap;
+}
+.log-list .rec-list {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* 검증 기록: 한 줄 제목 + 예방 규칙 두 줄, 눌러서 원인·확인·발생 */
+details.issue {
+  padding: 0;
+}
+details.issue > summary {
+  display: grid;
+  gap: 4px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+details.issue > summary::-webkit-details-marker {
+  display: none;
+}
+details.issue > summary:hover {
+  background: var(--panel-2);
+}
+details.issue .issue-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.issue-id {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.issue[data-l='critical'] .issue-id {
+  color: var(--danger);
+}
+.issue[data-l='warning'] .issue-id {
+  color: var(--turn);
+}
+.issue-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+details.issue[open] .issue-name {
+  white-space: normal;
+}
+.issue-count {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+details.issue .issue-rule {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+details.issue:not([open]) .issue-rule > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+details.issue[open] .issue-rule {
+  color: var(--text);
+}
+details.issue .issue-meta {
+  margin: 0;
+  padding: 2px 14px 12px 14px;
+  line-height: 1.55;
+}

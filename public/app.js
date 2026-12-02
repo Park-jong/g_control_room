@@ -685,6 +685,41 @@ function renderDetail() {
 const listOrEmpty = (items, empty = '없음') => (items.length ? h('ul', {}, items.map(t => h('li', {}, t))) : h('p', { class: 'empty' }, empty))
 
 /**
+ * 기록 글 한 줄을 읽기 쉽게: `코드` 는 코드 글꼴로, 맨 앞 "2026-12-02:" 같은 날짜는 흐린 글자로 뗀다.
+ * 글자는 모두 텍스트 노드로만 넣는다.
+ */
+function richText(text) {
+  const s = String(text ?? '')
+  const m = /^(\d{4}-\d{2}-\d{2})[:\s]\s*/.exec(s)
+  const body = m ? s.slice(m[0].length) : s
+  const parts = body.split(/`([^`]+)`/).map((p, i) => (i % 2 ? h('code', {}, p) : p))
+  return [m && h('span', { class: 'when' }, m[1]), ...parts]
+}
+
+/** 펼침 상태는 작업 탭의 단계처럼 다시 그려도 유지한다 */
+const opened = key => state.stageOpen.get(key) ?? false
+function toggleOpen(key) {
+  state.stageOpen.set(key, !opened(key))
+  renderDetail()
+}
+
+/**
+ * 긴 기록 목록: 처음엔 앞의 몇 개만, 한 항목은 두 줄까지만 보인다.
+ * "더 보기"를 누르면 모두 펼치고 잘린 글도 끝까지 보인다.
+ */
+function moreList(items, key, { limit = 3, empty = '없음' } = {}) {
+  if (!items.length) return h('p', { class: 'empty' }, empty)
+  const open = opened(key)
+  const shown = open ? items : items.slice(0, limit)
+  const hidden = items.length - limit
+  return [
+    h('ul', { class: `rec-list${open ? '' : ' clamped'}` }, shown.map(t => h('li', { title: open ? false : String(t) }, h('span', { class: 'rec-text' }, richText(t))))),
+    (hidden > 0 || (!open && items.some(t => String(t).length > 90))) &&
+      h('button', { class: 'more', type: 'button', 'aria-expanded': String(open), onclick: () => toggleOpen(key) }, icon(open ? 'up' : 'down'), open ? '접기' : hidden > 0 ? `${hidden}개 더 보기` : '전체 보기'),
+  ]
+}
+
+/**
  * 진행 노선: 8단계를 정거장으로 잇는다. 지나온 구간은 실선, 남은 구간은 점선, 지금 단계는 크게.
  * 개발 단계(6)에 있으면 작업 목록 진행도를 함께 보여 준다.
  */
@@ -768,10 +803,10 @@ function overview(d) {
     h(
       'div',
       { class: 'grid-2' },
-      h('div', { class: 'card' }, h('h3', {}, '현재 상태', t?.stateDate && h('span', { class: 'faint' }, t.stateDate)), listOrEmpty(t?.state ?? [])),
-      h('div', { class: 'card' }, h('h3', {}, '다음 할 일'), listOrEmpty(t?.next ?? [])),
+      h('div', { class: 'card' }, h('h3', {}, '현재 상태', t?.stateDate && h('span', { class: 'faint' }, t.stateDate)), moreList(t?.state ?? [], `${d.id}:state`, { limit: 4 })),
+      h('div', { class: 'card' }, h('h3', {}, '다음 할 일'), moreList(t?.next ?? [], `${d.id}:next`, { limit: 4 })),
       gitCard(d.git, d.id),
-      h('div', { class: 'card' }, h('h3', {}, '최근 결정 기록'), listOrEmpty((t?.decisions ?? []).slice(-5).reverse())),
+      h('div', { class: 'card' }, h('h3', {}, '최근 결정 기록'), moreList((t?.decisions ?? []).slice(-5).reverse(), `${d.id}:decisions`)),
     ),
   )
 }
@@ -833,7 +868,7 @@ function work(d) {
         ),
       )
     }),
-    h('div', { class: 'grid-2', style: 'margin-top:14px' }, h('div', { class: 'card' }, h('h3', {}, '코드가 정한 해석'), listOrEmpty(t.interpretations)), h('div', { class: 'card' }, h('h3', {}, '결정 기록'), listOrEmpty([...t.decisions].reverse()))),
+    h('div', { class: 'grid-2', style: 'margin-top:14px' }, h('div', { class: 'card' }, h('h3', {}, '코드가 정한 해석'), moreList(t.interpretations, `${d.id}:interp`, { limit: 5 })), h('div', { class: 'card' }, h('h3', {}, '결정 기록'), moreList([...t.decisions].reverse(), `${d.id}:alldecisions`, { limit: 5 }))),
   )
 }
 
@@ -898,18 +933,48 @@ function teams(d) {
           'div',
           { class: 'card' },
           h('h3', {}, t.label, t.todo.length > 0 && h('span', { class: 'faint' }, `할 일 ${t.todo.length}`)),
-          t.goal && h('p', { class: 'muted', style: 'margin:0 0 8px' }, t.goal),
-          t.todo.length
-            ? h('ul', {}, t.todo.slice(0, 6).map(x => h('li', {}, h('span', { class: 'prio', dataset: { p: x.priority } }, x.priority), ' ', x.item, x.status && h('span', { class: 'faint' }, ` · ${x.status}`))))
-            : h('p', { class: 'empty' }, '할 일 없음'),
-          h('h3', { style: 'margin-top:12px' }, '최근 업무 기록'),
+          t.goal && h('p', { class: 'team-goal', title: t.goal }, richText(t.goal)),
+          teamTodo(t, d.id),
+          h('h4', { class: 'sub-head' }, '최근 업무 기록'),
           t.worklog.length
-            ? t.worklog.map(w => h('div', { style: 'margin-bottom:8px' }, h('div', {}, h('strong', {}, w.title), ' ', h('span', { class: 'faint' }, w.date)), listOrEmpty(w.lines.slice(0, 4))))
+            ? h(
+                'ul',
+                { class: 'log-list' },
+                t.worklog.map((w, i) => {
+                  const key = `${d.id}:log:${t.key}:${i}:${w.title}`
+                  return h(
+                    'li',
+                    {},
+                    h(
+                      'details',
+                      { open: opened(key), ontoggle: ev => state.stageOpen.set(key, ev.currentTarget.open) },
+                      h('summary', {}, h('span', { class: 'log-title' }, w.title), h('span', { class: 'when' }, w.date)),
+                      w.lines.length > 0 && h('ul', { class: 'rec-list' }, w.lines.map(l => h('li', {}, richText(l)))),
+                    ),
+                  )
+                }),
+              )
             : h('p', { class: 'empty' }, '기록 없음'),
         ),
       ),
     ),
   )
+}
+
+/** 팀 할 일: 우선순위 표시와 한 줄 제목. 4개 넘으면 더 보기 */
+function teamTodo(t, id) {
+  if (!t.todo.length) return h('p', { class: 'empty' }, '할 일 없음')
+  const key = `${id}:todo:${t.key}`
+  const open = opened(key)
+  const shown = open ? t.todo : t.todo.slice(0, 4)
+  return [
+    h(
+      'ul',
+      { class: 'todo-list' },
+      shown.map(x => h('li', { title: [x.item, x.status].filter(Boolean).join('\n') }, h('span', { class: 'prio', dataset: { p: x.priority } }, x.priority), h('span', { class: 'todo-text' }, richText(x.item)), x.status && h('span', { class: 'todo-status' }, x.status))),
+    ),
+    t.todo.length > 4 && h('button', { class: 'more', type: 'button', 'aria-expanded': String(open), onclick: () => toggleOpen(key) }, icon(open ? 'up' : 'down'), open ? '접기' : `${t.todo.length - 4}개 더 보기`),
+  ]
 }
 
 function issues(d) {
@@ -920,10 +985,14 @@ function issues(d) {
     {},
     d.issues.map(i =>
       h(
-        'div',
-        { class: 'issue', dataset: { l: i.level } },
-        h('div', { class: 'issue-title' }, lv[i.level]?.[0] && h('span', { title: lv[i.level][1] }, lv[i.level][0]), `${i.id}. ${i.title}`, h('span', { class: 'faint', title: `${i.count}번 나옴` }, `×${i.count}`)),
-        i.rule && h('div', { class: 'issue-rule', title: '예방 규칙' }, icon('shield'), h('span', {}, i.rule)),
+        'details',
+        { class: 'issue', dataset: { l: i.level }, open: opened(`${d.id}:issue:${i.id}`), ontoggle: ev => state.stageOpen.set(`${d.id}:issue:${i.id}`, ev.currentTarget.open) },
+        h(
+          'summary',
+          {},
+          h('span', { class: 'issue-title' }, h('span', { class: 'issue-id', title: lv[i.level]?.[1] }, i.id), h('span', { class: 'issue-name' }, i.title), h('span', { class: 'issue-count', title: `${i.count}번 나옴` }, `${i.count}회`)),
+          i.rule && h('span', { class: 'issue-rule', title: '예방 규칙' }, icon('shield'), h('span', {}, richText(i.rule))),
+        ),
         h(
           'dl',
           { class: 'issue-meta' },
@@ -933,7 +1002,7 @@ function issues(d) {
             ['발생', i.occurred],
           ]
             .filter(([, v]) => v)
-            .map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]),
+            .map(([k, v]) => [h('dt', {}, k), h('dd', {}, richText(v))]),
         ),
       ),
     ),
