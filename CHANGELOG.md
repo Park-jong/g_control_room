@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.0] - 2026-12-14
+### Added
+- Codex 터미널: 게임 이름 옆 **Codex** 버튼과 + 메뉴의 "Codex 새 세션". Codex 터미널에서는 빠른 명령이 "handoff 확인"으로 바뀜
+- 역할 스위치: 게임마다 그림 / 개발 / QA 를 Claude 또는 Codex 중 누가 맡는지 (`.dev-team/roles.json`, gamestudio 0.4.0 과 같은 파일). `PUT /api/projects/:id/roles`
+- 개요의 "Codex와 주고받는 일" 카드: `.dev-team/handoff/` 의 방향·제목·상태. "Codex에 전달" / "Claude에 전달" 버튼으로 상대 세션에 확인 메시지를 보내거나, 열린 터미널이 없으면 그 메시지로 새 세션을 엶
+- 게임 목록: Codex 가 개발·QA 를 맡으면 표시, Codex 가 넘긴 일 수 표시
+- 새 터미널의 첫 메시지(`prompt`)를 받을 수 있음 (claude·codex)
+
+### Changed
+- PATH 에서 실행 파일을 찾을 때 Windows 는 .exe 다음으로 .cmd(npm 으로 깐 명령)를 찾음
+
 ## [0.7.2] - 2026-12-02
 ### Fixed
 - 10초마다 서버 전체가 잠깐 멈추던 문제 (게임 4개 기준 약 0.7초). Git 상태를 비동기로 읽고, 화면에는 마지막으로 읽은 값을 바로 보여 주며 뒤에서 새로 읽음. 웹 터미널 입출력이 끊기지 않음

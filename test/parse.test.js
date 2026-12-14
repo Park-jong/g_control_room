@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { parseIssues, parseTeamRoadmap, parseTodo, parseWorklog } from '../server/parse.js'
+import { parseHandoff, parseIssues, parseTeamRoadmap, parseTodo, parseWorklog } from '../server/parse.js'
 
 const fixture = name => readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', name), 'utf8')
 
@@ -95,4 +95,20 @@ test('팀 로드맵과 업무 기록', () => {
   assert.equal(w[1].date, '2026-11-18')
   assert.equal(w[1].title, '적 3종')
   assert.ok(w[1].lines.some(l => l.startsWith('참여 팀원')))
+})
+
+test('Codex 와 주고받는 일: 제목·방향·역할·상태·바꿔도 되는 파일', () => {
+  const md = '# claude-002 보스 그림 3종\n\n- 보낸 쪽: claude\n- 받는 쪽: Codex\n- 역할: art (그림·그래픽·디자인)\n- 상태: 진행\n- 만든 날: 2026-12-14\n- 바꿔도 되는 파일: public/assets/boss/\n\n## 무엇\n보스\n'
+  assert.deepEqual(parseHandoff(md, 'claude-002'), {
+    id: 'claude-002',
+    title: '보스 그림 3종',
+    from: 'claude',
+    to: 'codex',
+    role: 'art',
+    status: '진행',
+    date: '2026-12-14',
+    files: 'public/assets/boss/',
+  })
+  // 사람이 지운 줄은 빈 값
+  assert.equal(parseHandoff('# x 제목만', 'x').status, '')
 })

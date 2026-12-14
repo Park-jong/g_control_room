@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 
 import pty from 'node-pty'
 
-import { resolveClaude } from './config.js'
+import { resolveClaude, resolveCodex } from './config.js'
 import './pty-quiet.js'
 
 /** 다시 붙을 때 보내 줄 최근 출력 크기 */
@@ -30,10 +30,19 @@ export class Terminals {
     this.listeners = new Map()
   }
 
-  /** 실행할 프로그램과 인자. mode: claude | continue | resume | shell */
-  command(mode, resumeId) {
+  /** 실행할 프로그램과 인자. mode: claude | continue | resume | shell | codex. prompt: 새 세션의 첫 메시지 (claude·codex) */
+  command(mode, resumeId, prompt) {
     const config = this.getConfig()
+    const first = typeof prompt === 'string' && prompt.trim() !== '' ? [prompt.trim()] : []
     if (mode === 'shell') return { file: config.shell, args: [], label: config.shell.replace(/\.exe$/i, '') }
+    if (mode === 'codex') {
+      const codex = resolveCodex()
+      if (!codex) throw new Error('codex 명령을 찾을 수 없습니다. npm install -g @openai/codex 로 설치하세요')
+      // npm 으로 깐 codex 는 Windows 에서 .cmd 라 cmd.exe 로 띄운다
+      return /\.cmd$/i.test(codex)
+        ? { file: process.env.ComSpec || 'cmd.exe', args: ['/d', '/c', codex, ...first], label: 'codex' }
+        : { file: codex, args: first, label: 'codex' }
+    }
     const args = []
     if (config.usePluginDir && config.pluginDir && existsSync(config.pluginDir)) args.push('--plugin-dir', config.pluginDir)
     if (mode === 'continue') args.push('--continue')
@@ -41,13 +50,14 @@ export class Terminals {
       if (!/^[A-Za-z0-9-]+$/.test(resumeId ?? '')) throw new Error('세션 id 형식이 올바르지 않습니다')
       args.push('--resume', resumeId)
     }
+    if (mode === 'claude') args.push(...first)
     const label = { claude: 'claude', continue: 'claude (이어서)', resume: 'claude (세션 재개)' }[mode] ?? 'claude'
     return { file: resolveClaude(config), args, label }
   }
 
-  create({ cwd, projectId, projectName, mode = 'claude', resumeId, cols = 120, rows = 30 }) {
+  create({ cwd, projectId, projectName, mode = 'claude', resumeId, prompt, cols = 120, rows = 30 }) {
     if (!existsSync(cwd)) throw new Error(`폴더가 없습니다: ${cwd}`)
-    const { file, args, label } = this.command(mode, resumeId)
+    const { file, args, label } = this.command(mode, resumeId, prompt)
 
     // 대시보드를 Claude Code 안에서 띄웠을 때 물려받는 표시를 지워, 터미널의 claude 가 새 세션으로 시작하게 한다.
     const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }

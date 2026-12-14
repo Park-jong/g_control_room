@@ -93,6 +93,21 @@ const ROLE_LABEL = {
   'code-reviewer': '코드 리뷰어',
   'fable-modeler': 'Fable 3D 모델러',
 }
+/** 역할 표 (gamestudio 플러그인의 .dev-team/roles.json) */
+const ROLE_KEYS = ['art', 'dev', 'qa']
+const ROLE_UI = { art: '그림', dev: '개발', qa: 'QA' }
+const ROLE_TITLE = { art: '그림·그래픽·디자인', dev: '개발 (코드·테스트)', qa: 'QA (검증·리뷰·검증 문제 기록)' }
+const ENGINE_LABEL = { claude: 'Claude', codex: 'Codex' }
+/** 터미널이 어느 쪽 세션인지: Claude / Codex / 셸(null) */
+const engineOf = t => (t.mode === 'codex' ? 'codex' : t.mode === 'shell' ? null : 'claude')
+/** 상대 세션에 보내는 "handoff 확인" 메시지 */
+const HANDOFF_ASK = {
+  codex: 'handoff 확인: .dev-team/handoff 에서 받는 쪽이 codex 이고 상태가 대기인 일을 처리해줘',
+  claude: 'handoff 확인: Codex 가 넘긴 일과 끝낸 일을 확인하고 이어서 처리해줘',
+}
+/** Codex 터미널의 빠른 명령 */
+const QUICK_CODEX = [{ text: HANDOFF_ASK.codex, enter: true, icon: 'inbox', label: 'handoff 확인', title: 'Codex 에게 온 일(.dev-team/handoff) 확인' }]
+
 const QUICK = [
   { text: '/dev-team-status', enter: true, icon: 'users', label: '현황', title: '조직 현황' },
   { text: '/dev-team ', enter: false, icon: 'send', label: '맡기기', title: '조직에 작업 맡기기 (뒤에 작업 내용 입력)' },
@@ -528,11 +543,16 @@ function gameBadges(p) {
     !p.runningAgents && p.activeSessions > 0 && h('span', { class: 'badge live', title: '최근 2분 안에 Claude 세션이 움직임' }, icon('terminal')),
     p.openRequests > 0 && h('span', { class: 'badge', title: `열린 타 팀 요청 ${p.openRequests}건` }, icon('inbox'), p.openRequests),
     p.issues?.critical > 0 && h('span', { class: 'badge', title: `반드시 지킬 재발 방지 규칙 ${p.issues.critical}개` }, icon('shield'), p.issues.critical),
+    p.handoff?.toClaude > 0 && h('span', { class: 'badge codex', title: `Codex 가 Claude 에게 넘긴 일 ${p.handoff.toClaude}건 (대기·진행)` }, icon('send'), p.handoff.toClaude),
+    codexRoles(p).length > 0 && h('span', { class: 'badge codex', title: `지금 Codex 가 맡은 역할: ${codexRoles(p).map(k => ROLE_TITLE[k]).join(', ')}` }, `Codex ${codexRoles(p).map(k => ROLE_UI[k]).join('·')}`),
   ].filter(Boolean)
   const right = gitBadges(p.git)
   if (!left.length && !right.length) return null
   return h('div', { class: 'game-badges' }, left, right.length > 0 && h('span', { class: 'badges git-group' }, right))
 }
+
+/** 기본(그림만 Codex)에서 벗어나 Codex 가 맡은 개발·QA 역할 */
+const codexRoles = p => ['dev', 'qa'].filter(k => p.roles?.[k] === 'codex')
 
 /** 다음 게임으로: 지금 게임이 목록에 있으면 그다음, 없으면 첫 번째 */
 function cycleTo(list, tab) {
@@ -641,12 +661,14 @@ function renderDetail() {
           iconBtn('folder', `${d.path} (눌러서 경로 복사)`, () => navigator.clipboard?.writeText(d.path).then(() => toast('경로를 복사했습니다'), () => {})),
         ),
         d.todo?.stack && h('div', { class: 'stack', title: d.todo.stack }, d.todo.stack),
+        d.roles && roleSwitch(d),
       ),
       h(
         'div',
         { class: 'head-actions' },
         h('button', { class: 'btn small primary', type: 'button', title: 'Claude 새 세션을 터미널에서 열기', onclick: () => newTerminal('claude') }, icon('play'), 'Claude'),
         h('button', { class: 'btn small', type: 'button', title: '마지막 세션 이어서', onclick: () => newTerminal('continue') }, icon('resume'), '이어서'),
+        h('button', { class: 'btn small', type: 'button', title: 'Codex 새 세션을 터미널에서 열기', onclick: () => newTerminal('codex') }, icon('terminal'), 'Codex'),
         d.todo?.deploy && /^https?:\/\//.test(d.todo.deploy.split(' ')[0]) && h('a', { class: 'btn small ghost', href: d.todo.deploy.split(' ')[0], target: '_blank', rel: 'noreferrer', title: d.todo.deploy.split(' ')[0] }, icon('external'), '배포'),
       ),
     ),
@@ -789,6 +811,78 @@ function liveBand(d) {
   )
 }
 
+/** 역할 담당 스위치: 그림 / 개발 / QA 를 Claude 와 Codex 중 누가 맡는지 (.dev-team/roles.json) */
+function roleSwitch(d) {
+  return h(
+    'div',
+    { class: 'roles', role: 'group', 'aria-label': '역할 담당 (Claude 또는 Codex)' },
+    ROLE_KEYS.map(k =>
+      h(
+        'div',
+        { class: 'role-switch', title: `${ROLE_TITLE[k]}: 지금 ${ENGINE_LABEL[d.roles[k]]} 담당` },
+        h('span', { class: 'role-name' }, ROLE_UI[k]),
+        ['claude', 'codex'].map(en =>
+          h('button', { type: 'button', class: 'seg', dataset: { engine: en }, 'aria-pressed': String(d.roles[k] === en), onclick: () => switchRole(k, en) }, ENGINE_LABEL[en]),
+        ),
+      ),
+    ),
+  )
+}
+
+async function switchRole(role, engine) {
+  if (state.detail?.roles?.[role] === engine) return
+  try {
+    await api(`projects/${state.selectedId}/roles`, { method: 'PUT', body: { role, engine } })
+    toast(`${ROLE_TITLE[role]}: 이제 ${ENGINE_LABEL[engine]} 담당`)
+    loadDetail()
+  } catch (e) {
+    toast(e.message, true)
+  }
+}
+
+/** Codex 와 주고받는 일 (.dev-team/handoff/): 끝나지 않은 것 전부와 최근 끝난 것 3개 */
+function handoffCard(d) {
+  const list = d.handoffs ?? []
+  const open = list.filter(x => x.status !== '완료')
+  const done = list.filter(x => x.status === '완료').slice(-3).reverse()
+  const waiting = to => list.some(x => x.to === to && x.status === '대기')
+  return h(
+    'div',
+    { class: 'card handoff-card' },
+    h('h3', {}, h('span', { class: 'h3-main' }, icon('send'), 'Codex와 주고받는 일'), open.length > 0 && h('span', { class: 'faint' }, `진행 중 ${open.length}`)),
+    list.length
+      ? h(
+          'ul',
+          { class: 'handoff-list' },
+          [...open, ...done].map(x =>
+            h(
+              'li',
+              { dataset: { s: x.status }, title: [`.dev-team/handoff/${x.id}.md`, x.files && `바꿔도 되는 파일: ${x.files}`].filter(Boolean).join('\n') },
+              h('span', { class: 'ho-dir' }, `${ENGINE_LABEL[x.from] ?? x.from} → ${ENGINE_LABEL[x.to] ?? x.to}`),
+              h('span', { class: 'ho-title' }, x.title),
+              h('span', { class: 'ho-status' }, x.status || '?'),
+            ),
+          ),
+        )
+      : h('p', { class: 'empty' }, 'Codex 담당 역할의 일은 Claude 가 handoff 로 넘기고, Codex 도 Claude 에게 넘길 수 있습니다.'),
+    (waiting('codex') || waiting('claude')) &&
+      h(
+        'div',
+        { class: 'ho-actions' },
+        waiting('codex') && h('button', { class: 'btn small', type: 'button', title: '이 게임의 Codex 터미널에 "handoff 확인"을 보냅니다. 없으면 새로 엽니다', onclick: () => sendHandoff('codex') }, icon('send'), 'Codex에 전달'),
+        waiting('claude') && h('button', { class: 'btn small', type: 'button', title: '이 게임의 Claude 터미널에 "handoff 확인"을 보냅니다. 없으면 새로 엽니다', onclick: () => sendHandoff('claude') }, icon('send'), 'Claude에 전달'),
+      ),
+  )
+}
+
+/** 상대 세션 깨우기: 이 게임의 실행 중인 터미널이 있으면 입력하고, 없으면 그 메시지를 첫 메시지로 새로 연다 */
+function sendHandoff(engine) {
+  const t = state.terminals.filter(x => x.projectId === state.selectedId && !x.exited && engineOf(x) === engine).at(-1)
+  if (!t) return newTerminal(engine, undefined, HANDOFF_ASK[engine])
+  showTerminal(t.id)
+  wsSend({ t: 'in', id: t.id, data: `${HANDOFF_ASK[engine]}\r` })
+}
+
 function overview(d) {
   const t = d.todo
   const reqP0 = d.requests.filter(r => r.priority === 'P0' && ['open', 'accepted', 'in_progress'].includes(r.status))
@@ -803,6 +897,7 @@ function overview(d) {
       { class: 'grid-2' },
       h('div', { class: 'card' }, h('h3', {}, '현재 상태', t?.stateDate && h('span', { class: 'faint' }, t.stateDate)), moreList(t?.state ?? [], `${d.id}:state`, { limit: 4 })),
       h('div', { class: 'card' }, h('h3', {}, '다음 할 일'), moreList(t?.next ?? [], `${d.id}:next`, { limit: 4 })),
+      handoffCard(d),
       gitCard(d.git, d.id),
       h('div', { class: 'card' }, h('h3', {}, '최근 결정 기록'), moreList((t?.decisions ?? []).slice(-5).reverse(), `${d.id}:decisions`)),
     ),
@@ -1286,7 +1381,7 @@ function renderTermTabs() {
   requestAnimationFrame(fitActive)
 }
 
-/** 빠른 명령을 받을 수 있는 터미널: 지금 보고 있는, 실행 중인 Claude 터미널 */
+/** 빠른 명령을 받을 수 있는 터미널: 지금 보고 있는, 실행 중인 Claude 또는 Codex 터미널 */
 const quickTarget = () => {
   const t = state.terminals.find(x => x.id === state.activeTerm)
   return t && !t.exited && t.mode !== 'shell' ? t : null
@@ -1294,15 +1389,16 @@ const quickTarget = () => {
 
 function renderQuick() {
   const target = quickTarget()
+  const commands = target && engineOf(target) === 'codex' ? QUICK_CODEX : QUICK
   $('#quick').replaceChildren(
-    h('span', { class: 'label', title: '빠른 명령: 실행 중인 Claude 터미널에 입력합니다' }, icon('zap')),
-    ...QUICK.map(q =>
+    h('span', { class: 'label', title: '빠른 명령: 지금 보는 Claude 또는 Codex 터미널에 입력합니다' }, icon('zap')),
+    ...commands.map(q =>
       h(
         'button',
         {
           class: 'btn small ghost',
           type: 'button',
-          title: `${q.title}\n${q.text.trim()}${target ? '' : '\n실행 중인 Claude 터미널을 열면 쓸 수 있습니다'}`,
+          title: `${q.title}\n${q.text.trim()}${target ? '' : '\n실행 중인 Claude 또는 Codex 터미널을 열면 쓸 수 있습니다'}`,
           'aria-label': q.title,
           disabled: !target,
           onclick: () => {
@@ -1323,12 +1419,12 @@ function renderNewTermButton() {
   $('#new-term').disabled = !state.selectedId
 }
 
-async function newTerminal(mode, resumeId) {
+async function newTerminal(mode, resumeId, prompt) {
   if (!state.selectedId) return
   $('#new-term-menu').hidden = true
   setCollapsed(false)
   try {
-    const item = await api('terminals', { method: 'POST', body: { projectId: state.selectedId, mode, resumeId, cols: 120, rows: 30 } })
+    const item = await api('terminals', { method: 'POST', body: { projectId: state.selectedId, mode, resumeId, prompt, cols: 120, rows: 30 } })
     upsertTerminal(item)
     showTerminal(item.id)
   } catch (e) {

@@ -180,3 +180,22 @@ export function parseWorklog(md) {
     return { date: m?.[1] ?? '', title: m?.[2] ?? sec.title, lines: listItems(sec.lines) }
   })
 }
+
+/**
+ * Codex 와 주고받는 일 한 건 (.dev-team/handoff/<id>.md, gamestudio 플러그인과 Codex 가 같은 형식으로 씀)
+ * "# <id> 제목" 줄과 "- 키: 값" 줄을 읽는다. 사람이 고친 파일도 읽을 수 있는 만큼 읽는다.
+ */
+export function parseHandoff(md, id) {
+  const field = key => new RegExp(`^-\\s*${key}\\s*:\\s*(.*)$`, 'm').exec(md)?.[1]?.trim() ?? ''
+  const head = /^#\s+(.*)$/m.exec(md)?.[1]?.trim() ?? id
+  return {
+    id,
+    title: head.startsWith(id) ? head.slice(id.length).trim() : head,
+    from: field('보낸 쪽').toLowerCase(),
+    to: field('받는 쪽').toLowerCase(),
+    role: field('역할').split(/\s/)[0] ?? '',
+    status: field('상태').split(/\s/)[0] ?? '',
+    date: field('만든 날'),
+    files: field('바꿔도 되는 파일'),
+  }
+}

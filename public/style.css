@@ -1756,3 +1756,108 @@ tr.closed td {
   font-size: 13px;
   color: var(--muted);
 }
+
+/* ───────── Codex 협업: 역할 스위치, 주고받는 일 ───────── */
+.roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 8px;
+}
+.role-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.role-name {
+  color: var(--muted);
+}
+/* 두 칸짜리 스위치: 고른 쪽만 채운다. Codex 는 보라 계열로 Claude 와 구분 */
+.role-switch .seg {
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--faint);
+  padding: 1px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.role-switch .seg:first-of-type {
+  border-radius: 999px 0 0 999px;
+}
+.role-switch .seg:last-of-type {
+  border-radius: 0 999px 999px 0;
+  margin-left: -1px;
+}
+.role-switch .seg:hover {
+  color: var(--text);
+}
+.role-switch .seg[aria-pressed='true'] {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+  font-weight: 600;
+}
+.role-switch .seg[data-engine='codex'][aria-pressed='true'] {
+  background: var(--codex);
+  border-color: var(--codex);
+  color: #fff;
+}
+:root {
+  --codex: #7c5cd6;
+}
+.badge.codex {
+  color: var(--codex);
+  border-color: color-mix(in srgb, var(--codex) 50%, transparent);
+}
+.handoff-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.handoff-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 5px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.handoff-list li:first-child {
+  border-top: 0;
+}
+.ho-dir {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ho-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ho-status {
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--faint);
+}
+.handoff-list li[data-s='대기'] .ho-status {
+  color: var(--turn);
+  font-weight: 600;
+}
+.handoff-list li[data-s='진행'] .ho-status {
+  color: var(--live);
+}
+.handoff-list li[data-s='막힘'] .ho-status {
+  color: var(--danger);
+  font-weight: 600;
+}
+.handoff-list li[data-s='완료'] {
+  color: var(--faint);
+}
+.ho-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}

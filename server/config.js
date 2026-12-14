@@ -75,14 +75,23 @@ export function loadToken() {
   return t
 }
 
+/** PATH 에서 실행 파일을 찾는다. Windows 는 .exe 먼저, 없으면 npm 으로 깐 명령의 .cmd */
+function findOnPath(name) {
+  try {
+    const cmd = process.platform === 'win32' ? 'where' : 'which'
+    const found = execFileSync(cmd, [name], { encoding: 'utf8' }).split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+    const ends = ext => found.find(p => p.toLowerCase().endsWith(ext))
+    return ends('.exe') ?? ends('.cmd') ?? found[0] ?? null
+  } catch {
+    return null
+  }
+}
+
 /** claude 실행 파일. 설정값 → PATH 순서 */
 export function resolveClaude(config) {
   if (config.claudePath && existsSync(config.claudePath)) return config.claudePath
-  try {
-    const cmd = process.platform === 'win32' ? 'where' : 'which'
-    const found = execFileSync(cmd, ['claude'], { encoding: 'utf8' }).split(/\r?\n/).map(s => s.trim()).filter(Boolean)
-    return found.find(p => p.toLowerCase().endsWith('.exe')) ?? found[0] ?? 'claude'
-  } catch {
-    return 'claude'
-  }
+  return findOnPath('claude') ?? 'claude'
 }
+
+/** codex 실행 파일 (npm install -g @openai/codex). 없으면 null */
+export const resolveCodex = () => findOnPath('codex')

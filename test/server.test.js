@@ -28,14 +28,14 @@ const freePort = () =>
   })
 
 /** 헤더를 마음대로 정해 요청한다 (fetch 는 Host 를 바꿀 수 없음) */
-const call = ({ method = 'GET', path = '/api/projects', headers = {} } = {}) =>
+const call = ({ method = 'GET', path = '/api/projects', headers = {}, body } = {}) =>
   new Promise((resolve, reject) => {
     const req = request({ host: '127.0.0.1', port, method, path, headers: { host: `127.0.0.1:${port}`, ...headers } }, res => {
       res.resume()
       res.on('end', () => resolve(res.statusCode))
     })
     req.on('error', reject)
-    req.end(method === 'GET' ? undefined : '{}')
+    req.end(method === 'GET' ? undefined : (body ?? '{}'))
   })
 
 /** WebSocket 연결 결과: 'open' 또는 거절된 HTTP 상태 코드 */
@@ -139,4 +139,15 @@ test('WebSocket(터미널 입출력)은 토큰과 같은 사이트 Origin 이 �
   assert.equal(await connect({ cookie: cookie(), origin: 'http://evil.example' }), 401)
   assert.equal(await connect({ origin: origin() }), 401)
   assert.equal(await connect({ cookie: cookie(), origin: origin() }), 'open')
+})
+
+test('역할 표: 잘못된 값은 400, 바꾸면 목록에 보이고 역할 표는 git 에서 빠진다', async () => {
+  const a = (await listGames()).find(p => p.path.endsWith('a'))
+  assert.deepEqual(a.roles, { art: 'codex', dev: 'claude', qa: 'claude' }, '파일이 없으면 기본값')
+  const put = body => call({ method: 'PUT', path: `/api/projects/${a.id}/roles`, headers: { cookie: cookie(), origin: origin(), 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  assert.equal(await put({ role: 'dev', engine: 'gemini' }), 400)
+  assert.equal(await put({ role: 'boss', engine: 'codex' }), 400)
+  assert.equal(await put({ role: 'dev', engine: 'codex' }), 200)
+  assert.equal((await listGames()).find(p => p.id === a.id).roles.dev, 'codex')
+  assert.match(readFileSync(join(dir, 'games', 'a', '.dev-team', '.gitignore'), 'utf8'), /roles\.json/)
 })

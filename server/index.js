@@ -10,7 +10,7 @@ import { WebSocketServer } from 'ws'
 
 import { APP_DIR, loadConfig, loadToken, resolveClaude, saveConfig } from './config.js'
 import { gitFetch } from './git.js'
-import { detail, discover, signature, summarize } from './projects.js'
+import { detail, discover, setRole, signature, summarize } from './projects.js'
 import { Terminals } from './terminals.js'
 
 const HOST = '127.0.0.1'
@@ -129,6 +129,19 @@ async function api(req, res, url) {
     if (result.ok) broadcast({ t: 'changed', ids: [p.id] })
     return result.ok ? json(res, 200, result) : json(res, 502, { error: `원격 확인 실패: ${result.error}` })
   }
+  if (parts[0] === 'projects' && parts.length === 3 && parts[2] === 'roles' && method === 'PUT') {
+    const p = findProject(parts[1])
+    if (!p) return json(res, 404, { error: '게임을 찾을 수 없습니다' })
+    const body = await readBody(req)
+    let roles
+    try {
+      roles = setRole(p.path, String(body.role ?? ''), String(body.engine ?? ''))
+    } catch (err) {
+      return json(res, 400, { error: err.message })
+    }
+    broadcast({ t: 'changed', ids: [p.id] })
+    return json(res, 200, roles)
+  }
   if (parts[0] === 'config' && method === 'GET') {
     return json(res, 200, { ...config, claudeResolved: resolveClaude(config) })
   }
@@ -144,13 +157,16 @@ async function api(req, res, url) {
     const body = await readBody(req)
     const p = findProject(String(body.projectId ?? ''))
     if (!p) return json(res, 404, { error: '게임을 찾을 수 없습니다' })
-    const mode = ['claude', 'continue', 'resume', 'shell'].includes(body.mode) ? body.mode : 'claude'
+    const mode = ['claude', 'continue', 'resume', 'shell', 'codex'].includes(body.mode) ? body.mode : 'claude'
+    // 새 세션의 첫 메시지 (대시보드의 "Codex에 전달" 등). 길이만 막는다: 이 터미널은 어차피 사용자가 입력하는 곳이다
+    const prompt = typeof body.prompt === 'string' ? body.prompt.slice(0, 2000) : undefined
     const item = terminals.create({
       cwd: p.path,
       projectId: p.id,
       projectName: summarize(p).name,
       mode,
       resumeId: body.resumeId,
+      prompt,
       cols: Number(body.cols) || 120,
       rows: Number(body.rows) || 30,
     })

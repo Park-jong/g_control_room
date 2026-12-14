@@ -1,10 +1,10 @@
 // 게임 프로젝트 찾기와 화면용 요약·상세 만들기.
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 
 import { gitStatus, gitSummary } from './git.js'
-import { parseIssues, parseTeamRoadmap, parseTodo, parseWorklog } from './parse.js'
+import { parseHandoff, parseIssues, parseTeamRoadmap, parseTodo, parseWorklog } from './parse.js'
 import { listLive, listSessions, sessionsSignature } from './sessions.js'
 
 const TEAMS = [
@@ -53,6 +53,45 @@ const list = p => {
     return []
   }
 }
+
+// ── Codex 협업 (gamestudio 플러그인과 같은 파일) ──
+/** 역할 표: 그림·그래픽·디자인 / 개발 / QA 를 Claude 와 Codex 중 누가 맡는지. 파일이 없으면 기본값 */
+export const ROLE_KEYS = ['art', 'dev', 'qa']
+export const ENGINES = ['claude', 'codex']
+const DEFAULT_ROLES = { art: 'codex', dev: 'claude', qa: 'claude' }
+const rolesFile = path => join(path, '.dev-team', 'roles.json')
+const handoffDir = path => join(path, '.dev-team', 'handoff')
+
+export function rolesOf(path) {
+  const roles = { ...DEFAULT_ROLES }
+  try {
+    const data = JSON.parse(read(rolesFile(path)) ?? '{}')
+    for (const k of ROLE_KEYS) if (ENGINES.includes(data[k])) roles[k] = data[k]
+  } catch {
+    // 깨진 파일이면 기본값
+  }
+  return roles
+}
+
+/** 역할 하나를 바꾼다. 역할 표와 handoff 는 작업 상태라 git 에서 빼 둔다 (플러그인 뼈대와 같은 .gitignore) */
+export function setRole(path, role, engine) {
+  if (!ROLE_KEYS.includes(role) || !ENGINES.includes(engine)) throw new Error('role 은 art/dev/qa, engine 은 claude/codex 입니다')
+  const roles = { ...rolesOf(path), [role]: engine }
+  mkdirSync(join(path, '.dev-team'), { recursive: true })
+  const ignore = join(path, '.dev-team', '.gitignore')
+  if (!existsSync(ignore)) writeFileSync(ignore, 'roles.json\nhandoff/\n')
+  writeFileSync(rolesFile(path), `${JSON.stringify(roles, null, 2)}\n`)
+  return roles
+}
+
+const handoffFiles = path => list(handoffDir(path)).filter(f => f.endsWith('.md'))
+function handoffsOf(path) {
+  return handoffFiles(path)
+    .sort()
+    .map(f => parseHandoff(read(join(handoffDir(path), f)) ?? '', f.slice(0, -3)))
+}
+/** 아직 받는 쪽이 끝내지 않은 일 */
+const isActive = h => h.status === '대기' || h.status === '진행'
 
 export const projectId = path => createHash('sha1').update(resolve(path).toLowerCase()).digest('hex').slice(0, 12)
 
@@ -129,7 +168,7 @@ function collect(project) {
   const requests = requestsOf(path)
   const sessions = listSessions(path)
   const live = listLive(path, sessions)
-  return { todo, pipeline, issues, requests, sessions, live }
+  return { todo, pipeline, issues, requests, sessions, live, roles: rolesOf(path), handoffs: handoffsOf(path) }
 }
 
 /**
@@ -157,7 +196,7 @@ export function summarize(project) {
 
 /** 이미 읽은 기록으로 요약을 만든다. 상세 화면이 같은 파일을 두 번 읽지 않게 따로 둔다 */
 function summaryOf(project, data) {
-  const { todo, pipeline, issues, requests, sessions, live } = data
+  const { todo, pipeline, issues, requests, sessions, live, roles, handoffs } = data
   const done = pipeline.filter(p => p.status === 'done' || p.status === 'skipped').length
   const open = requests.filter(isOpenReq)
   const cur = currentStep(pipeline)
@@ -178,6 +217,12 @@ function summaryOf(project, data) {
     activeSessions: sessions.filter(s => s.active).length,
     runningAgents: countRunning(sessions, live),
     git: gitSummary(project.path),
+    roles,
+    /** 받는 쪽이 아직 끝내지 않은 일 수 (Codex 에게 / Claude 에게) */
+    handoff: {
+      toCodex: handoffs.filter(h => h.to === 'codex' && isActive(h)).length,
+      toClaude: handoffs.filter(h => h.to === 'claude' && isActive(h)).length,
+    },
     lastActivity: Math.max(mtime(join(project.path, 'TODO.md')), sessions[0]?.updatedAt ?? 0, ...live.map(l => l.updatedAt)),
   }
 }
@@ -187,7 +232,7 @@ export function detail(project) {
   if (project.missing) return summarize(project)
   const data = collect(project)
   const summary = summaryOf(project, data)
-  const { todo, issues, requests, sessions, live } = data
+  const { todo, issues, requests, sessions, live, handoffs } = data
   const teams = TEAMS.map(t => {
     const dir = join(project.path, '.dev-team', 'teams', t.key)
     const roadmap = parseTeamRoadmap(read(join(dir, 'roadmap.md')) ?? '')
@@ -202,6 +247,7 @@ export function detail(project) {
     teams,
     sessions,
     live,
+    handoffs,
     git: gitStatus(project.path),
   }
 }
@@ -216,6 +262,8 @@ export function signature(project) {
     join(p, '.dev-team', 'requests.json'),
     ...TEAMS.flatMap(t => ['roadmap.md', 'worklog.md'].map(f => join(p, '.dev-team', 'teams', t.key, f))),
     ...list(join(p, '.dev-team', 'live')).map(f => join(p, '.dev-team', 'live', f)),
+    rolesFile(p),
+    ...handoffFiles(p).map(f => join(handoffDir(p), f)),
   ]
   // Git 상태는 10초 캐시라, 파일을 고치거나 커밋·push 하면 늦어도 그 안에 화면이 바뀐다
   const g = gitSummary(p)
