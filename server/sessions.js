@@ -1,3 +1,4 @@
+import { codexSessions } from './codex-sessions.js'
 // 게임 폴더에서 실행된 Claude Code 세션과 서브에이전트, 그리고 gamestudio 플러그인이 남기는 조직 현황 파일을 읽는다.
 //  - 세션 기록: ~/.claude/projects/<폴더 경로를 바꾼 이름>/<세션 id>.jsonl
 //  - 서브에이전트: 같은 폴더의 <세션 id>/subagents/agent-*.jsonl + .meta.json (agentType, description, model, finished)
@@ -108,7 +109,7 @@ function subagentsOf(dir, sessionId, now) {
 /** 게임 폴더에서 실행된 세션 목록 (최근 것부터) */
 export function listSessions(projectPath, now = Date.now()) {
   const dir = claudeProjectDir(projectPath)
-  return safeList(dir)
+  const claude = safeList(dir)
     .filter(f => f.endsWith('.jsonl'))
     .map(f => ({ f, st: safeStat(join(dir, f)) }))
     .filter(x => x.st)
@@ -128,6 +129,7 @@ export function listSessions(projectPath, now = Date.now()) {
       }
       const agents = subagentsOf(dir, id, now)
       return {
+        engine: 'claude',
         id,
         title,
         updatedAt: st.mtimeMs,
@@ -135,6 +137,9 @@ export function listSessions(projectPath, now = Date.now()) {
         agents,
       }
     })
+  const codex = codexSessions(projectPath, now, ACTIVE_MS, STALE_AGENT_MS)
+    .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_SESSIONS)
+  return [...claude, ...codex].sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 /** 플러그인이 남긴 조직 현황. 세션이 끝났거나 세션 기록이 오래 조용하면 활동 중이 아님 */
@@ -169,5 +174,6 @@ export function sessionsSignature(projectPath) {
       if (t > max) max = t
     }
   }
-  return max
+  const codex = codexSessions(projectPath, Date.now(), ACTIVE_MS, STALE_AGENT_MS)
+  return [max, ...codex.map(s => [s.id, s.updatedAt, s.active, s.agents.length].join(':'))].join('|')
 }

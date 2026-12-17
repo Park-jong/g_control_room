@@ -197,5 +197,9 @@ export function parseHandoff(md, id) {
     status: field('상태').split(/\s/)[0] ?? '',
     date: field('만든 날'),
     files: field('바꿔도 되는 파일'),
+    // 작업 항목 병렬 개발: 상대가 따로 만드는 TODO 항목과 그 브랜치·작업 폴더(git worktree)
+    item: field('작업 항목'),
+    branch: field('브랜치'),
+    folder: field('작업 폴더'),
   }
 }

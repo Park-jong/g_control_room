@@ -79,7 +79,7 @@ export function setRole(path, role, engine) {
   const roles = { ...rolesOf(path), [role]: engine }
   mkdirSync(join(path, '.dev-team'), { recursive: true })
   const ignore = join(path, '.dev-team', '.gitignore')
-  if (!existsSync(ignore)) writeFileSync(ignore, 'roles.json\nhandoff/\n')
+  if (!existsSync(ignore)) writeFileSync(ignore, 'roles.json\nhandoff/\nworktrees/\n')
   writeFileSync(rolesFile(path), `${JSON.stringify(roles, null, 2)}\n`)
   return roles
 }

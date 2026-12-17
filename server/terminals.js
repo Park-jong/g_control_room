@@ -30,28 +30,35 @@ export class Terminals {
     this.listeners = new Map()
   }
 
-  /** 실행할 프로그램과 인자. mode: claude | continue | resume | shell | codex. prompt: 새 세션의 첫 메시지 (claude·codex) */
   command(mode, resumeId, prompt) {
     const config = this.getConfig()
     const first = typeof prompt === 'string' && prompt.trim() !== '' ? [prompt.trim()] : []
     if (mode === 'shell') return { file: config.shell, args: [], label: config.shell.replace(/\.exe$/i, '') }
-    if (mode === 'codex') {
+    if (['codex', 'codex-continue', 'codex-pick', 'codex-resume'].includes(mode)) {
       const codex = resolveCodex()
       if (!codex) throw new Error('codex 명령을 찾을 수 없습니다. npm install -g @openai/codex 로 설치하세요')
+      const args = mode === 'codex' ? first : ['resume']
+      if (mode === 'codex-continue') args.push('--last')
+      if (mode === 'codex-resume') {
+        if (typeof resumeId !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(resumeId)) throw new Error('Codex 세션 ID 형식이 올바르지 않습니다')
+        args.push(resumeId)
+      }
+      const label = { 'codex-resume': 'codex (세션 재개)', codex: 'codex', 'codex-continue': 'codex (이어서)', 'codex-pick': 'codex (세션 선택)' }[mode]
       // npm 으로 깐 codex 는 Windows 에서 .cmd 라 cmd.exe 로 띄운다
       return /\.cmd$/i.test(codex)
-        ? { file: process.env.ComSpec || 'cmd.exe', args: ['/d', '/c', codex, ...first], label: 'codex' }
-        : { file: codex, args: first, label: 'codex' }
+        ? { file: process.env.ComSpec || 'cmd.exe', args: ['/d', '/c', codex, ...args], label }
+        : { file: codex, args, label }
     }
     const args = []
     if (config.usePluginDir && config.pluginDir && existsSync(config.pluginDir)) args.push('--plugin-dir', config.pluginDir)
     if (mode === 'continue') args.push('--continue')
+    if (mode === 'pick') args.push('--resume')
     if (mode === 'resume') {
       if (!/^[A-Za-z0-9-]+$/.test(resumeId ?? '')) throw new Error('세션 id 형식이 올바르지 않습니다')
       args.push('--resume', resumeId)
     }
     if (mode === 'claude') args.push(...first)
-    const label = { claude: 'claude', continue: 'claude (이어서)', resume: 'claude (세션 재개)' }[mode] ?? 'claude'
+    const label = { claude: 'claude', continue: 'claude (이어서)', resume: 'claude (세션 재개)', pick: 'claude (세션 선택)' }[mode] ?? 'claude'
     return { file: resolveClaude(config), args, label }
   }
 

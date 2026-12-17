@@ -512,10 +512,10 @@ button.sum {
 
 /* ───────── 상세 ───────── */
 .detail-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px 16px;
   margin-bottom: 18px;
 }
 .detail-head h1 {
@@ -553,9 +553,42 @@ button.sum {
   flex: 0 0 auto;
   justify-content: flex-end;
 }
-.detail-head > :first-child {
-  flex: 1 1 auto;
+.session-launch {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--raised);
 }
+.session-launch > .btn {
+  height: 30px;
+  border: 0;
+  background: transparent;
+}
+.session-launch > button:first-child {
+  min-width: 74px;
+  justify-content: center;
+  border-radius: 6px 0 0 6px;
+  font-weight: 600;
+}
+.session-launch > .btn:hover { background: var(--border); }
+.session-launch .session-options {
+  position: relative;
+  width: 25px;
+  justify-content: center;
+  padding: 0;
+  border-left: 1px solid var(--border-strong);
+  border-radius: 0 6px 6px 0;
+}
+.session-launch .session-menu {
+  top: calc(100% + 6px);
+  bottom: auto;
+  min-width: 148px;
+}
+.session-menu button:focus-visible { background: var(--raised); }
+@media (max-width: 600px) {
+  .session-launch .session-menu { left: 0; right: auto; }
+}
+.detail-head > .roles { grid-column: 1 / -1; }
 .tabs {
   display: flex;
   gap: 2px;
@@ -1562,9 +1595,7 @@ tr.closed td {
   .detail {
     padding: 16px;
   }
-  .detail-head {
-    flex-direction: column;
-  }
+
 }
 
 /* 아주 좁은 화면: 상단 막대에 요약이 들어갈 자리를 만든다 */
@@ -1762,15 +1793,15 @@ tr.closed td {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 14px;
-  margin-top: 8px;
 }
 .role-switch {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 0;
   font-size: 12px;
 }
 .role-name {
+  margin-right: 5px;
   color: var(--muted);
 }
 /* 두 칸짜리 스위치: 고른 쪽만 채운다. Codex 는 보라 계열로 Claude 와 구분 */
@@ -1860,4 +1891,30 @@ tr.closed td {
   display: flex;
   gap: 6px;
   margin-top: 10px;
+}
+
+@media (max-width: 600px) {
+  .detail-head { grid-template-columns: minmax(0, 1fr); }
+  .detail-head .head-actions { justify-content: flex-start; }
+  .detail-head .roles {
+    display: grid;
+    grid-template-columns: repeat(3, max-content);
+    gap: 8px;
+  }
+  .role-switch { display: grid; grid-template-columns: auto auto; }
+  .role-name { grid-column: span 2; margin: 0 0 3px; }
+}
+@media (max-width: 360px) {
+  .detail-head .roles { grid-template-columns: repeat(auto-fit, minmax(96px, max-content)); }
+}
+
+/* 작업 항목 병렬 개발: 다른 쪽이 따로 브랜치에서 만드는 항목 */
+.ho-item {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--faint);
+}
+.item-owner {
+  margin-left: 8px;
+  vertical-align: 1px;
 }

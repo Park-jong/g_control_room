@@ -99,7 +99,7 @@ const ROLE_UI = { art: '그림', dev: '개발', qa: 'QA' }
 const ROLE_TITLE = { art: '그림·그래픽·디자인', dev: '개발 (코드·테스트)', qa: 'QA (검증·리뷰·검증 문제 기록)' }
 const ENGINE_LABEL = { claude: 'Claude', codex: 'Codex' }
 /** 터미널이 어느 쪽 세션인지: Claude / Codex / 셸(null) */
-const engineOf = t => (t.mode === 'codex' ? 'codex' : t.mode === 'shell' ? null : 'claude')
+const engineOf = t => (t.mode.startsWith('codex') ? 'codex' : t.mode === 'shell' ? null : 'claude')
 /** 상대 세션에 보내는 "handoff 확인" 메시지 */
 const HANDOFF_ASK = {
   codex: 'handoff 확인: .dev-team/handoff 에서 받는 쪽이 codex 이고 상태가 대기인 일을 처리해줘',
@@ -611,6 +611,46 @@ const TABS = [
   ['sessions', '세션·에이전트'],
 ]
 
+function sessionLauncher(engine) {
+  const claude = engine === 'claude'
+  const name = ENGINE_LABEL[engine]
+  const last = claude ? 'continue' : 'codex-continue'
+  const menuId = 'session-options-' + engine
+  const toggle = h('button', { class: 'btn small session-options', type: 'button', title: name + ' 세션 옵션',
+    'aria-label': name + ' 세션 옵션', 'aria-controls': menuId, 'aria-expanded': 'false' }, icon('down'))
+  const choice = (label, mode) => h('button', { type: 'button', onclick: () => {
+    close()
+    newTerminal(mode)
+  } }, label)
+  const menu = h('div', { class: 'menu-pop session-menu', id: menuId, hidden: true },
+    choice('새 세션 시작', engine), choice('다른 세션 선택', claude ? 'pick' : 'codex-pick'))
+  function close() {
+    menu.hidden = true
+    toggle.setAttribute('aria-expanded', 'false')
+  }
+  toggle.addEventListener('click', () => {
+    menu.hidden = !menu.hidden
+    toggle.setAttribute('aria-expanded', String(!menu.hidden))
+    if (!menu.hidden) menu.firstElementChild.focus()
+  })
+  return h('div', { class: 'session-launch menu', role: 'group', 'aria-label': name + ' 세션',
+    onfocusout: e => { if (!e.currentTarget.contains(e.relatedTarget)) close() },
+    onkeydown: e => {
+      if (menu.hidden) return
+      if (e.key === 'Escape') { close(); toggle.focus() }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const next = e.key === 'ArrowDown' ? e.target.nextElementSibling : e.target.previousElementSibling
+        const fallback = e.key === 'ArrowDown' ? menu.firstElementChild : menu.lastElementChild
+        const target = menu.contains(next) && next ? next : fallback
+        target.focus()
+      }
+    } },
+    h('button', { class: 'btn small', type: 'button', title: name + ' 마지막 세션 이어서', onclick: () => newTerminal(last) }, icon(claude ? 'play' : 'terminal'), name),
+    toggle, menu,
+  )
+}
+
 function renderDetail() {
   const root = $('#detail')
   if (!state.loaded) {
@@ -658,19 +698,18 @@ function renderDetail() {
           { class: 'title-row' },
           h('h1', {}, d.name),
           d.version && h('span', { class: 'ver' }, `v${d.version}`),
+          d.todo?.deploy && /^https?:\/\//.test(d.todo.deploy.split(' ')[0]) && h('a', { class: 'btn small ghost', href: d.todo.deploy.split(' ')[0], target: '_blank', rel: 'noreferrer', title: d.todo.deploy.split(' ')[0] }, icon('external'), '배포'),
           iconBtn('folder', `${d.path} (눌러서 경로 복사)`, () => navigator.clipboard?.writeText(d.path).then(() => toast('경로를 복사했습니다'), () => {})),
         ),
         d.todo?.stack && h('div', { class: 'stack', title: d.todo.stack }, d.todo.stack),
-        d.roles && roleSwitch(d),
       ),
       h(
         'div',
         { class: 'head-actions' },
-        h('button', { class: 'btn small primary', type: 'button', title: 'Claude 새 세션을 터미널에서 열기', onclick: () => newTerminal('claude') }, icon('play'), 'Claude'),
-        h('button', { class: 'btn small', type: 'button', title: '마지막 세션 이어서', onclick: () => newTerminal('continue') }, icon('resume'), '이어서'),
-        h('button', { class: 'btn small', type: 'button', title: 'Codex 새 세션을 터미널에서 열기', onclick: () => newTerminal('codex') }, icon('terminal'), 'Codex'),
-        d.todo?.deploy && /^https?:\/\//.test(d.todo.deploy.split(' ')[0]) && h('a', { class: 'btn small ghost', href: d.todo.deploy.split(' ')[0], target: '_blank', rel: 'noreferrer', title: d.todo.deploy.split(' ')[0] }, icon('external'), '배포'),
+        sessionLauncher('claude'),
+        sessionLauncher('codex'),
       ),
+      d.roles && roleSwitch(d),
     ),
     stageRoute(d),
     h(
@@ -859,7 +898,7 @@ function handoffCard(d) {
               'li',
               { dataset: { s: x.status }, title: [`.dev-team/handoff/${x.id}.md`, x.files && `바꿔도 되는 파일: ${x.files}`].filter(Boolean).join('\n') },
               h('span', { class: 'ho-dir' }, `${ENGINE_LABEL[x.from] ?? x.from} → ${ENGINE_LABEL[x.to] ?? x.to}`),
-              h('span', { class: 'ho-title' }, x.title),
+              h('span', { class: 'ho-title' }, x.title, x.item && h('span', { class: 'ho-item', title: x.folder }, ` ${x.item} · ${x.branch}`)),
               h('span', { class: 'ho-status' }, x.status || '?'),
             ),
           ),
@@ -902,6 +941,12 @@ function overview(d) {
       h('div', { class: 'card' }, h('h3', {}, '최근 결정 기록'), moreList((t?.decisions ?? []).slice(-5).reverse(), `${d.id}:decisions`)),
     ),
   )
+}
+
+/** 상대가 따로 브랜치에서 만드는 중인 항목이면 표시 (작업 항목 병렬 개발) */
+function itemOwner(d, id) {
+  const x = id && d.handoffs?.find(h => h.item === id && h.status !== '완료')
+  return x && h('span', { class: 'badge codex item-owner', title: `${x.id}: ${x.folder} 에서 작업 (${x.status})` }, `${ENGINE_LABEL[x.to] ?? x.to} · ${x.branch} · ${x.status}`)
 }
 
 function work(d) {
@@ -955,7 +1000,7 @@ function work(d) {
             ? h(
                 'ul',
                 { class: 'items' },
-                s.items.map(it => h('li', {}, dot(it.status), h('span', { class: 'iid' }, it.id), h('span', {}, it.text, it.why && h('span', { class: 'why' }, `왜: ${it.why}`)))),
+                s.items.map(it => h('li', {}, dot(it.status), h('span', { class: 'iid' }, it.id), h('span', {}, it.text, itemOwner(d, it.id), it.why && h('span', { class: 'why' }, `왜: ${it.why}`)))),
               )
             : h('p', { class: 'empty' }, '항목 없음'),
         ),
@@ -1144,7 +1189,7 @@ function sessions(d) {
     h(
       'div',
       { class: 'card' },
-      h('h3', {}, 'Claude Code 세션', h('span', { class: 'faint' }, `최근 ${d.sessions.length}개`)),
+      h('h3', {}, 'Claude · Codex 세션', h('span', { class: 'faint' }, `최근 ${d.sessions.length}개`)),
       d.sessions.length
         ? d.sessions.map(s =>
             h(
@@ -1157,9 +1202,9 @@ function sessions(d) {
                   'div',
                   { style: 'min-width:0' },
                   h('div', { class: 'session-title', title: s.title }, s.title),
-                  h('div', { class: 'session-meta' }, h('span', { title: `세션 ${s.id}` }, rel(s.updatedAt)), s.agents.length > 0 && h('span', { title: `서브에이전트 ${s.agents.length}개` }, icon('bot'), s.agents.length)),
+                  h('div', { class: 'session-meta' }, h('span', { class: s.engine === 'codex' ? 'badge codex' : 'badge' }, ENGINE_LABEL[s.engine] ?? 'Claude'), h('span', { title: `세션 ${s.id}` }, rel(s.updatedAt)), s.agents.length > 0 && h('span', { title: `서브에이전트 ${s.agents.length}개` }, icon('bot'), s.agents.length)),
                 ),
-                h('div', { class: 'head-actions' }, s.active && h('span', { class: 'badge live', title: '최근 2분 안에 움직임' }, '활동 중'), iconBtn('terminal', '이 세션을 터미널에서 재개', () => newTerminal('resume', s.id), '')),
+                h('div', { class: 'head-actions' }, s.active && h('span', { class: 'badge live', title: '최근 2분 안에 움직임' }, '활동 중'), iconBtn('terminal', '이 세션을 터미널에서 재개', () => newTerminal(s.engine === 'codex' ? 'codex-resume' : 'resume', s.id), '')),
               ),
               s.agents.length > 0 &&
                 h(
@@ -1171,7 +1216,7 @@ function sessions(d) {
                 ),
             ),
           )
-        : h('p', { class: 'empty' }, '이 폴더에서 실행한 Claude Code 세션이 없습니다.'),
+        : h('p', { class: 'empty' }, '이 폴더에서 실행한 Claude 또는 Codex 세션이 없습니다.'),
     ),
   )
 }

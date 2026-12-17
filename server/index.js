@@ -157,7 +157,7 @@ async function api(req, res, url) {
     const body = await readBody(req)
     const p = findProject(String(body.projectId ?? ''))
     if (!p) return json(res, 404, { error: '게임을 찾을 수 없습니다' })
-    const mode = ['claude', 'continue', 'resume', 'shell', 'codex'].includes(body.mode) ? body.mode : 'claude'
+    const mode = ['claude', 'continue', 'resume', 'shell', 'codex', 'pick', 'codex-continue', 'codex-pick', 'codex-resume'].includes(body.mode) ? body.mode : 'claude'
     // 새 세션의 첫 메시지 (대시보드의 "Codex에 전달" 등). 길이만 막는다: 이 터미널은 어차피 사용자가 입력하는 곳이다
     const prompt = typeof body.prompt === 'string' ? body.prompt.slice(0, 2000) : undefined
     const item = terminals.create({

@@ -108,7 +108,13 @@ test('Codex 와 주고받는 일: 제목·방향·역할·상태·바꿔도 되�
     status: '진행',
     date: '2026-12-14',
     files: 'public/assets/boss/',
+    item: '',
+    branch: '',
+    folder: '',
   })
+  // 작업 항목 병렬 개발
+  const item = parseHandoff('# claude-003 웨이브\n- 받는 쪽: codex\n- 작업 항목: 2-4\n- 브랜치: codex/2-4\n- 작업 폴더: .dev-team/worktrees/codex-2-4\n', 'claude-003')
+  assert.deepEqual([item.item, item.branch, item.folder], ['2-4', 'codex/2-4', '.dev-team/worktrees/codex-2-4'])
   // 사람이 지운 줄은 빈 값
   assert.equal(parseHandoff('# x 제목만', 'x').status, '')
 })
